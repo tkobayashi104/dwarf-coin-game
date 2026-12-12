@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ドワーフの金貨あつめ</title>
+<meta name="claude:search" content="ドワーフが洞窟の迷路を歩き回って金貨を集める、レトロなドット風のアクションゲーム。矢印キー・WASD・画面のボタン・スワイプで操作し、スライムに触れると体力のハートが減る。金貨を全部集めるとクリアで、タイムを競える。迷路を進んで点を集めるドットイート系のゲーム。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1b1411;--panel:#2a1f19;--edge:#5a4434;--gold:#f2c14e;--ink:#f4e9d8;--muted:#c2ad92}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:radial-gradient(ellipse at 50% -10%,#4a3324 0%,var(--bg) 65%) fixed,var(--bg);color:var(--ink);font:16px/1.5 "DotGothic16",system-ui,sans-serif;overflow-x:clip;word-break:auto-phrase;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+main{max-width:660px;margin:0 auto;padding:10px 12px 16px;display:flex;flex-direction:column;align-items:center;gap:10px}
+h1{font-size:clamp(26px,6.5vw,40px);line-height:1.05;margin:6px 0 0;color:var(--gold);text-shadow:0 3px 0 #7a4b12,0 0 18px rgba(242,193,78,.25);font-weight:400;text-align:center}
+.hud{display:flex;align-items:center;gap:14px;width:100%;max-width:560px;padding:6px 10px 6px 14px;background:var(--panel);border:2px solid var(--edge);border-radius:10px;font-size:16px}
+.hearts{display:flex;gap:4px}
+.hearts svg{width:22px;height:20px;display:block}
+.hud .grow{flex:1}
+.hud .num{white-space:nowrap}
+#coins{display:flex;align-items:center;gap:6px}
+#coins::before{content:"";width:14px;height:14px;border-radius:50%;background:#f2c14e;box-shadow:inset 0 0 0 2px #a8701a}
+.hud button.off{color:var(--muted);text-decoration:line-through}
+@media(max-width:420px){.hud{gap:8px;padding-left:10px;font-size:15px}.hearts svg{width:17px;height:16px}.hud button{min-width:40px;padding:0 6px}}
+.hud button{font:inherit;font-size:14px;color:var(--ink);background:#3a2c24;border:2px solid var(--edge);border-radius:8px;min-width:44px;min-height:36px;padding:0 8px;cursor:pointer}
+.hud button:hover{background:#4d3a2e}
+.stage{position:relative;border:4px solid var(--edge);border-radius:12px;background:#120d0b;box-shadow:0 0 0 4px var(--panel),0 18px 40px rgba(0,0,0,.6);overflow:hidden;line-height:0}
+canvas{display:block;touch-action:none}
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;text-align:center;background:rgba(18,12,9,.84);line-height:1.6}
+.overlay[hidden]{display:none}
+.overlay h2{margin:0;font-size:clamp(26px,7vw,36px);line-height:1.1;color:var(--gold);font-weight:400}
+.overlay p{margin:0;font-size:15px;max-width:24em}
+.overlay .sub{color:var(--muted);font-size:13px}
+.btn{font:inherit;font-size:18px;color:#2a1a08;background:var(--gold);border:0;border-bottom:4px solid #9a6a1c;border-radius:10px;padding:8px 30px;min-height:48px;cursor:pointer}
+.btn:hover{background:#ffd76e}
+.btn:active{transform:translateY(2px);border-bottom-width:2px}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.pad{display:none;grid-template-columns:repeat(3,56px);grid-template-rows:repeat(3,56px);gap:6px}
+.pad button{font:inherit;font-size:22px;color:var(--ink);background:#3a2c24;border:2px solid #6b5444;border-radius:14px;touch-action:none;cursor:pointer}
+.pad button.on{background:#7a604c}
+.pad .u{grid-area:1/2}.pad .l{grid-area:2/1}.pad .r{grid-area:2/3}.pad .d{grid-area:3/2}
+.help{font-size:13px;color:var(--muted);text-align:center;margin:0}
+.touch .pad{display:grid}
+.touch .help{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>ドワーフの金貨あつめ</h1>
+  <div class="hud">
+    <div class="hearts" id="hearts" aria-label="体力"></div>
+    <div class="num" id="coins" aria-label="集めた金貨">0/0</div>
+    <div class="num grow" id="time">0.0秒</div>
+    <button id="soundBtn" type="button" aria-label="効果音" aria-pressed="true">音</button>
+    <button id="pauseBtn" type="button" aria-label="一時停止">II</button>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="overlay" id="ov">
+      <h2 id="ovTitle">洞窟へ出発</h2>
+      <p id="ovText">ドワーフのグリムは金貨が大好き。洞窟中の金貨を全部集めたらクリア！<br>スライムに触れると体力が1つ減ります。</p>
+      <p class="sub" id="ovSub">体力は3つ。集め終わるまでのタイムを競おう</p>
+      <button class="btn" id="startBtn" type="button">スタート</button>
+    </div>
+  </div>
+  <div class="pad" id="pad">
+    <button class="u" type="button" data-d="up" aria-label="上">▲</button>
+    <button class="l" type="button" data-d="left" aria-label="左">◀</button>
+    <button class="r" type="button" data-d="right" aria-label="右">▶</button>
+    <button class="d" type="button" data-d="down" aria-label="下">▼</button>
+  </div>
+  <p class="help">PC：矢印キー／WASDで移動、Pで一時停止　スマホ：ボタンかスワイプで移動</p>
+</main>
+
+<script>
+{
+// ===== 迷路（#=岩、.=金貨、P=ドワーフ、E=スライム）=====
+const MAP = [
+  '#################',
+  '#E......#......E#',
+  '#.##.##.#.##.##.#',
+  '#...............#',
+  '#.##.#.###.#.##.#',
+  '#....#..#..#....#',
+  '####.##.#.##.####',
+  '#......E.E......#',
+  '#.##.#.###.#.##.#',
+  '#....#.....#....#',
+  '#.##.#.#.#.#.##.#',
+  '#..#...#.#...#..#',
+  '##.#.###.###.#.##',
+  '#.......P.......#',
+  '#.###.#####.###.#',
+  '#...#...#...#...#',
+  '###.#.#.#.#.#.###',
+  '#.....#...#.....#',
+  '#################'
+];
+const W = MAP[0].length, H = MAP.length;
+const MAXHP = 3, PSPEED = 4.6;
+const DIRS = { up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 } };
+const SLIMES = [
+  { col: ['#72d35a', '#2f7a22'], sp: 3.1, chase: 0.7, delay: 0.5 },
+  { col: ['#b57be6', '#5e3290'], sp: 3.3, chase: 0.55, delay: 2.5 },
+  { col: ['#5cc8e0', '#22708a'], sp: 3.0, chase: 0.4, delay: 4.5 },
+  { col: ['#f08a4b', '#99461a'], sp: 3.4, chase: 0.6, delay: 6.5 }
+];
+
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const ov = $('ov'), ovTitle = $('ovTitle'), ovText = $('ovText'), ovSub = $('ovSub'), startBtn = $('startBtn');
+
+let T = 24, dpr = 1, stat = null;
+let grid, coins, total, player, enemies, hp, invUntil, shakeUntil, elapsed, readyUntil, parts;
+let state = 'title'; // title / play / pause / over / clear
+let sound = true, ac = null;
+
+// ===== 効果音（WebAudio）=====
+function snd(f, d, type, v, delay) {
+  if (!sound || !ac) return;
+  try {
+    const t = ac.currentTime + (delay || 0);
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type || 'square'; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(v || 0.04, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g); g.connect(ac.destination);
+    o.start(t); o.stop(t + d + 0.02);
+  } catch (e) {}
+}
+
+// ===== 準備 =====
+function wall(x, y) { return x < 0 || y < 0 || x >= W || y >= H || grid[y][x] === '#'; }
+
+function reset() {
+  grid = MAP.map(r => r.split(''));
+  coins = new Set(); enemies = []; parts = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = grid[y][x];
+    if (c === 'P') player = { x, y, tx: x, ty: y, dir: null, next: null, face: 1, moving: false };
+    else if (c !== '#') coins.add(y * W + x);
+    if (c === 'E') {
+      const s = SLIMES[enemies.length % SLIMES.length];
+      enemies.push({ x, y, tx: x, ty: y, dir: null, col: s.col, sp: s.sp, chase: s.chase, delay: s.delay, ph: enemies.length * 1.7 });
+    }
+  }
+  // 行けない場所の金貨は取り除く（クリア不能を防ぐ）
+  const seen = new Set([player.y * W + player.x]), q = [[player.x, player.y]];
+  while (q.length) {
+    const [x, y] = q.shift();
+    for (const d of Object.values(DIRS)) {
+      const nx = x + d.x, ny = y + d.y, k = ny * W + nx;
+      if (!wall(nx, ny) && !seen.has(k)) { seen.add(k); q.push([nx, ny]); }
+    }
+  }
+  for (const k of [...coins]) if (!seen.has(k)) coins.delete(k);
+  total = coins.size; hp = MAXHP; invUntil = 0; shakeUntil = 0; elapsed = 0;
+  hud();
+}
+
+// ===== 移動（マスの中心から中心へ）=====
+function move(e, dist, decide) {
+  let guard = 0;
+  while (dist > 1e-6 && guard++ < 8) {
+    if (e.x === e.tx && e.y === e.ty) {
+      decide(e);
+      if (!e.dir || wall(e.x + e.dir.x, e.y + e.dir.y)) { e.moving = false; return; }
+      e.tx = e.x + e.dir.x; e.ty = e.y + e.dir.y;
+    }
+    e.moving = true;
+    const dx = e.tx - e.x, dy = e.ty - e.y, rem = Math.abs(dx) + Math.abs(dy), s = Math.min(rem, dist);
+    e.x += Math.sign(dx) * s; e.y += Math.sign(dy) * s; dist -= s;
+    if (s >= rem - 1e-9) { e.x = e.tx; e.y = e.ty; }
+  }
+}
+
+function decidePlayer(p) {
+  if (p.next && !wall(p.x + p.next.x, p.y + p.next.y)) p.dir = p.next;
+  if (p.dir && wall(p.x + p.dir.x, p.y + p.dir.y)) p.dir = null;
+  if (p.dir && p.dir.x) p.face = p.dir.x;
+}
+
+function decideSlime(e) {
+  const opts = Object.values(DIRS).filter(d => !wall(e.x + d.x, e.y + d.y));
+  let c = opts.filter(d => !(e.dir && d.x === -e.dir.x && d.y === -e.dir.y));
+  if (!c.length) c = opts;
+  if (Math.random() < e.chase) {
+    const dd = d => (e.x + d.x - player.x) ** 2 + (e.y + d.y - player.y) ** 2;
+    c.sort((a, b) => dd(a) - dd(b));
+    e.dir = c[0];
+  } else e.dir = c[Math.floor(Math.random() * c.length)];
+}
+
+function setDir(name) {
+  const d = DIRS[name];
+  if (!d) return;
+  player.next = d;
+  // 移動中の逆向き入力はその場で折り返す
+  if (state === 'play' && player.dir && d.x === -player.dir.x && d.y === -player.dir.y && (player.x !== player.tx || player.y !== player.ty)) {
+    player.tx -= player.dir.x; player.ty -= player.dir.y; player.dir = d;
+    if (d.x) player.face = d.x;
+  }
+}
+
+// ===== 1コマ分の更新 =====
+function update(dt, now) {
+  if (now < readyUntil) return;
+  elapsed += dt;
+  move(player, PSPEED * dt, decidePlayer);
+
+  const cx = Math.round(player.x), cy = Math.round(player.y);
+  if (Math.abs(player.x - cx) + Math.abs(player.y - cy) < 0.3 && coins.delete(cy * W + cx)) {
+    parts.push({ x: cx, y: cy, t: 0 });
+    snd(988, 0.07); snd(1319, 0.1, 'square', 0.035, 0.06);
+    hud();
+    if (!coins.size) return finish(true);
+  }
+
+  for (const e of enemies) if (elapsed > e.delay) move(e, e.sp * dt, decideSlime);
+
+  if (now > invUntil) {
+    for (const e of enemies) {
+      if (Math.hypot(e.x - player.x, e.y - player.y) < 0.62) {
+        hp--; invUntil = now + 1600; shakeUntil = now + 300;
+        snd(180, 0.25, 'sawtooth', 0.07); snd(110, 0.3, 'sawtooth', 0.06, 0.08);
+        hud();
+        if (hp <= 0) return finish(false);
+        break;
+      }
+    }
+  }
+  for (const p of parts) p.t += dt;
+  parts = parts.filter(p => p.t < 0.45);
+}
+
+// ===== 画面表示（HUD・オーバーレイ）=====
+const HEART = on => `<svg viewBox="0 0 11 10"><path d="M1 1h3v1h1V1h1 0h3v1h1v3H9v1H8v1H7v1H6v1H5V8H4V7H3V6H2V5H1z" fill="${on ? '#e5533d' : '#4a3a30'}" stroke="${on ? '#7a1d10' : '#2a1f19'}" stroke-width=".6"/></svg>`;
+function hud() {
+  $('hearts').innerHTML = Array.from({ length: MAXHP }, (_, i) => HEART(i < hp)).join('');
+  $('hearts').setAttribute('aria-label', '体力 ' + hp + '/' + MAXHP);
+  $('coins').textContent = (total - coins.size) + '/' + total;
+}
+
+function best() { try { return parseFloat(localStorage.getItem('dwarf-coin-best')) || 0; } catch (e) { return 0; } }
+
+function finish(win) {
+  state = win ? 'clear' : 'over';
+  if (win) {
+    const b = best(), rec = !b || elapsed < b;
+    if (rec) try { localStorage.setItem('dwarf-coin-best', elapsed.toFixed(1)); } catch (e) {}
+    [784, 988, 1175, 1568].forEach((f, i) => snd(f, 0.18, 'square', 0.045, i * 0.11));
+    showOv('全部集めた！', 'タイム ' + elapsed.toFixed(1) + '秒　体力 ' + hp + '/' + MAXHP,
+      rec ? '自己ベスト更新！' : 'ベスト ' + b.toFixed(1) + '秒', 'もう一度');
+  } else {
+    [392, 330, 262].forEach((f, i) => snd(f, 0.25, 'triangle', 0.06, i * 0.18));
+    showOv('力つきた…', '集めた金貨 ' + (total - coins.size) + '/' + total, 'スライムの動きをよく見て回り道しよう', 'もう一度');
+  }
+}
+
+function showOv(title, text, sub, btn) {
+  ovTitle.textContent = title; ovText.textContent = text; ovSub.textContent = sub; startBtn.textContent = btn;
+  ov.hidden = false; startBtn.focus({ preventScroll: true });
+}
+
+function start() {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+  if (ac && ac.state === 'suspended') ac.resume();
+  if (state === 'pause') { state = 'play'; ov.hidden = true; last = performance.now(); return; }
+  reset();
+  state = 'play'; ov.hidden = true;
+  readyUntil = performance.now() + 1300;
+  last = performance.now();
+}
+
+function pause() {
+  if (state === 'play') { state = 'pause'; showOv('一時停止', '金貨 ' + (total - coins.size) + '/' + total, '', 'つづける'); }
+  else if (state === 'pause') start();
+}
+
+// ===== 描画 =====
+function circ(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+function ell(x, y, rx, ry) { ctx.beginPath(); ctx.ellipse(x, y, Math.max(rx, 0.1), Math.max(ry, 0.1), 0, 0, Math.PI * 2); ctx.fill(); }
+function rr(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); }
+
+function buildStatic() {
+  stat = document.createElement('canvas');
+  stat.width = W * T * dpr; stat.height = H * T * dpr;
+  const g = stat.getContext('2d'); g.scale(dpr, dpr);
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = '#231914'; g.fillRect(0, 0, W * T, H * T);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (MAP[y][x] === '#') continue;
+    g.fillStyle = 'rgba(255,214,170,.05)';
+    for (let i = 0; i < 3; i++) g.fillRect(x * T + rnd() * T, y * T + rnd() * T, 2, 2);
+  }
+  const isW = (x, y) => x < 0 || y < 0 || x >= W || y >= H || MAP[y][x] === '#';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!isW(x, y)) continue;
+    const px = x * T, py = y * T;
+    g.fillStyle = '#5a4436'; g.fillRect(px, py, T, T);
+    g.fillStyle = '#3d2d24';
+    g.fillRect(px, py + T / 2 - 1, T, 2);
+    g.fillRect(px + Math.round(T * 0.32), py, 2, T / 2);
+    g.fillRect(px + Math.round(T * 0.72), py + T / 2, 2, T / 2);
+    if (!isW(x, y - 1)) { g.fillStyle = '#8c6c52'; g.fillRect(px, py, T, 3); }
+    if (!isW(x - 1, y)) { g.fillStyle = 'rgba(255,220,180,.12)'; g.fillRect(px, py, 2, T); }
+    if (rnd() < 0.16) { g.fillStyle = '#e9b949'; g.fillRect(px + rnd() * (T - 4) + 1, py + rnd() * (T - 4) + 1, 3, 2); }
+  }
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (isW(x, y) && !isW(x, y + 1)) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(x * T, (y + 1) * T, T, T * 0.2); }
+  }
+}
+
+function drawCoins(t) {
+  for (const k of coins) {
+    const x = k % W, y = Math.floor(k / W), cx = (x + 0.5) * T, cy = (y + 0.5) * T;
+    const s = Math.max(Math.abs(Math.cos(t * 2.4 + (x + y) * 0.7)), 0.22), r = T * 0.17;
+    ctx.fillStyle = '#a8701a'; ell(cx, cy, r * s, r);
+    ctx.fillStyle = '#f2c14e'; ell(cx, cy, (r - 1.6) * s, r - 1.6);
+    if (s > 0.75) { ctx.fillStyle = 'rgba(255,255,255,.75)'; ell(cx - r * 0.3 * s, cy - r * 0.35, 1.2, 1.2); }
+  }
+  for (const p of parts) {
+    const k = p.t / 0.45, cx = (p.x + 0.5) * T, cy = (p.y + 0.5) * T;
+    ctx.strokeStyle = `rgba(255,220,120,${1 - k})`; ctx.lineWidth = 2;
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + 0.6, r1 = T * (0.15 + k * 0.45), r2 = r1 + T * 0.12;
+      ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); ctx.stroke();
+    }
+  }
+}
+
+function drawDwarf(p, t) {
+  const u = T / 16, walk = p.moving && state === 'play';
+  const bob = walk ? Math.abs(Math.sin(t * 14)) * -0.9 : 0, step = walk ? Math.sin(t * 14) : 0;
+  ctx.save();
+  ctx.translate((p.x + 0.5) * T, (p.y + 0.5) * T + u);
+  ctx.scale(p.face * u, u);
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ell(0, 7, 5.5, 1.4);
+  ctx.translate(0, bob);
+  // つるはし（背中）
+  ctx.strokeStyle = '#7a4e2a'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-6.5, 5.5); ctx.lineTo(-3.4, -4.5); ctx.stroke();
+  ctx.strokeStyle = '#b9c2cc'; ctx.lineWidth = 1.7;
+  ctx.beginPath(); ctx.moveTo(-7.4, -2.6); ctx.quadraticCurveTo(-4.4, -6.6, -0.6, -4.8); ctx.stroke();
+  // 足
+  ctx.fillStyle = '#4a2c1a';
+  rr(-5, 4.6 - (step > 0 ? step : 0), 4, 2.6, 1); rr(1, 4.6 + (step < 0 ? step : 0), 4, 2.6, 1);
+  // 体・ベルト
+  ctx.fillStyle = '#3f72b8'; rr(-5.5, -1.5, 11, 7, 2.5);
+  ctx.fillStyle = '#5b3a22'; ctx.fillRect(-5.5, 2.4, 11, 1.6);
+  ctx.fillStyle = '#f2c14e'; ctx.fillRect(-1, 2.1, 2, 2.2);
+  // 顔
+  ctx.fillStyle = '#f0b48c'; rr(-4, -6.5, 8, 6, 2);
+  // ヒゲ
+  ctx.fillStyle = '#e07a2e';
+  ctx.beginPath(); ctx.moveTo(-4.8, -3.4); ctx.lineTo(4.8, -3.4); ctx.lineTo(4.3, 1); ctx.lineTo(1.6, 4.8); ctx.lineTo(0, 3.4); ctx.lineTo(-1.6, 4.8); ctx.lineTo(-4.3, 1); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#c4611e'; ell(0.9, -2.6, 3.2, 1.1);
+  ctx.fillStyle = '#e8957a'; circ(2.3, -3.4, 1.4);
+  // 目（ときどきまばたき）
+  ctx.fillStyle = '#1b1411';
+  if ((t % 3.2) < 0.12) { ctx.fillRect(-0.6, -4.9, 1.6, 0.5); ctx.fillRect(2.4, -4.9, 1.6, 0.5); }
+  else { circ(0.2, -4.8, 0.7); circ(3.2, -4.8, 0.7); }
+  // 角つきヘルメット＋ランプ
+  ctx.fillStyle = '#efe3c2';
+  for (const s of [-1, 1]) {
+    ctx.beginPath(); ctx.moveTo(4.4 * s, -7.8); ctx.quadraticCurveTo(8.4 * s, -8.4, 8 * s, -12.2); ctx.quadraticCurveTo(6.6 * s, -9.8, 3.8 * s, -9.8); ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#9aa4ae'; ctx.beginPath(); ctx.arc(0, -6.6, 5.2, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = '#6f7882'; ctx.fillRect(-6, -7.2, 12, 1.6);
+  ctx.fillStyle = '#ffe27a'; circ(2.6, -9.2, 1.3);
+  ctx.restore();
+}
+
+function drawSlime(e, t) {
+  const u = T / 16, sq = Math.sin(t * 7 + e.ph) * 0.08;
+  ctx.save();
+  ctx.translate((e.x + 0.5) * T, (e.y + 0.5) * T + 6.5 * u);
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ell(0, 0.6, 7 * u, 1.4 * u);
+  ctx.scale(u * (1 + sq), u * (1 - sq));
+  ctx.fillStyle = e.col[0]; ctx.strokeStyle = e.col[1]; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(-7, 0); ctx.bezierCurveTo(-7.6, -9, -3, -12.5, 0, -12.5); ctx.bezierCurveTo(3, -12.5, 7.6, -9, 7, 0); ctx.quadraticCurveTo(0, 1.6, -7, 0); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,.45)'; ell(-3.2, -8.8, 1.9, 1.1);
+  const dx = (e.dir ? e.dir.x : 0) * 1.1, dy = (e.dir ? e.dir.y : 0) * 1.1;
+  ctx.fillStyle = '#fff'; circ(-2.6, -5.8, 2.1); circ(2.6, -5.8, 2.1);
+  ctx.fillStyle = '#1b1411'; circ(-2.6 + dx, -5.8 + dy, 1); circ(2.6 + dx, -5.8 + dy, 1);
+  ctx.restore();
+}
+
+function draw(now) {
+  const t = now / 1000;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W * T, H * T);
+  if (now < shakeUntil) ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+  ctx.drawImage(stat, 0, 0, W * T, H * T);
+  drawCoins(t);
+  for (const e of enemies) drawSlime(e, t);
+  if (!(now < invUntil && Math.floor(now / 110) % 2)) drawDwarf(player, t);
+  // ランプの明かり
+  const lx = (player.x + 0.5) * T, ly = (player.y + 0.5) * T;
+  const gr = ctx.createRadialGradient(lx, ly, T * 2.2, lx, ly, T * 9);
+  gr.addColorStop(0, 'rgba(12,7,4,0)'); gr.addColorStop(1, 'rgba(12,7,4,.55)');
+  ctx.fillStyle = gr; ctx.fillRect(-10, -10, W * T + 20, H * T + 20);
+  if (state === 'play' && now < readyUntil) {
+    ctx.font = `${Math.round(T * 1.3)}px "DotGothic16", sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const msg = now < readyUntil - 450 ? 'よーい…' : 'スタート！';
+    ctx.fillStyle = '#7a4b12'; ctx.fillText(msg, W * T / 2, H * T * 0.39 + 3);
+    ctx.fillStyle = '#f2c14e'; ctx.fillText(msg, W * T / 2, H * T * 0.39);
+  }
+}
+
+// ===== サイズ合わせ（PC・スマホ）=====
+function fit() {
+  const touch = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
+  document.body.classList.toggle('touch', touch);
+  const main = document.querySelector('main');
+  const used = document.querySelector('h1').offsetHeight + document.querySelector('.hud').offsetHeight
+    + (touch ? $('pad').offsetHeight : document.querySelector('.help').offsetHeight) + 10 * 3 + 26 + 16;
+  const availW = main.clientWidth - 24 - 8, availH = Math.max(innerHeight - used, 220);
+  T = Math.max(12, Math.floor(Math.min(availW / W, availH / H, 34)));
+  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  cv.style.width = W * T + 'px'; cv.style.height = H * T + 'px';
+  cv.width = W * T * dpr; cv.height = H * T * dpr;
+  buildStatic();
+}
+
+// ===== 操作 =====
+const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+addEventListener('keydown', e => {
+  if (KEYS[e.code]) { e.preventDefault(); setDir(KEYS[e.code]); return; }
+  if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); pause(); return; }
+  if ((e.code === 'Enter' || e.code === 'Space') && !ov.hidden && document.activeElement !== startBtn) { e.preventDefault(); start(); }
+});
+
+let sw = null;
+cv.addEventListener('pointerdown', e => { sw = { x: e.clientX, y: e.clientY }; });
+cv.addEventListener('pointermove', e => {
+  if (!sw) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (Math.hypot(dx, dy) < 18) return;
+  setDir(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'));
+  sw = { x: e.clientX, y: e.clientY };
+});
+addEventListener('pointerup', () => { sw = null; });
+addEventListener('pointercancel', () => { sw = null; });
+
+for (const b of document.querySelectorAll('.pad button')) {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); setDir(b.dataset.d); b.classList.add('on'); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => b.classList.remove('on'));
+}
+
+startBtn.addEventListener('click', start);
+$('pauseBtn').addEventListener('click', pause);
+$('soundBtn').addEventListener('click', () => {
+  sound = !sound; soundUi();
+  try { localStorage.setItem('dwarf-coin-sound', sound ? '1' : '0'); } catch (e) {}
+});
+function soundUi() { $('soundBtn').classList.toggle('off', !sound); $('soundBtn').setAttribute('aria-pressed', String(sound)); }
+try { if (localStorage.getItem('dwarf-coin-sound') === '0') { sound = false; soundUi(); } } catch (e) {}
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(); });
+
+const ro = new ResizeObserver(() => fit());
+ro.observe(document.querySelector('main'));
+addEventListener('resize', fit);
+
+// ===== メインループ =====
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  if (state === 'play') { update(dt, now); $('time').textContent = elapsed.toFixed(1) + '秒'; }
+  draw(now);
+  requestAnimationFrame(loop);
+}
+
+reset();
+fit();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
